@@ -1,0 +1,31 @@
+/* Only review content; the Admin shell and dashboard layout stay unchanged. */
+.admin-reviews-content .reviews-list { margin-top: 18px; }
+.admin-reviews-content .reviews-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 18px; }
+.admin-reviews-content .reviews-pagination button:disabled { opacity: .5; cursor: default; }
+.admin-reviews-content .reviews-pagination [hidden] { display: none; }
+.admin-reviews-content .reviews-table td:nth-child(5) { white-space: pre-wrap; max-width: 420px; }
+.admin-reviews-content .reviews-table-wrapper { width: 100%; overflow-x: auto; }
+.admin-reviews-content .reviews-table { width: 100%; min-width: 850px; border-collapse: collapse; }
+.admin-reviews-content .reviews-table thead { background: var(--surface-low); }
+.admin-reviews-content .reviews-table th {
+    padding: 14px 13px;
+    text-align: left;
+    white-space: nowrap;
+    color: #647084;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+}
+.admin-reviews-content .reviews-table td {
+    padding: 15px 13px;
+    border-bottom: 1px solid var(--surface-medium);
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+.admin-reviews-content .reviews-table .reviews-empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}

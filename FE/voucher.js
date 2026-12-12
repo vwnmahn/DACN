@@ -14,6 +14,7 @@ const CATEGORY_API_VALUES = {
 };
 let selectedCategory = "all";
 let currentAvailablePoints = 0;
+let voucherRealtimeConnection = null;
 
 /* =========================
    LẤY TOKEN ĐĂNG NHẬP
@@ -523,6 +524,24 @@ async function loadVouchers() {
 ========================= */
 document.addEventListener("DOMContentLoaded", () => {
     loadVouchers();
+    if (window.FCA_ORDER_REALTIME && getAccessToken()) {
+        voucherRealtimeConnection = window.FCA_ORDER_REALTIME.connect({
+            connectionKey: "user-vouchers",
+            apiOrigin: API_BASE_URL,
+            getToken: getAccessToken,
+            destinations: () => {
+                const accountId = window.FCA_ORDER_REALTIME.accountIdFromToken(getAccessToken() || "");
+                return accountId ? ["/topic/users/vouchers", `/topic/accounts/${accountId}/vouchers`] : [];
+            },
+            onEvent: event => { if (event?.voucherId) loadVouchers(); },
+            onConnected: reconnected => { if (reconnected) loadVouchers(); },
+            onAuthError: () => {
+                localStorage.removeItem("userAccessToken");
+                localStorage.removeItem("userRefreshToken");
+                window.location.replace("login.html");
+            }
+        });
+    }
 
     document.getElementById("category-tabs")?.addEventListener("click", (event) => {
         const button = event.target.closest(".category-btn");

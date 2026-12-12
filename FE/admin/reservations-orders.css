@@ -267,7 +267,33 @@ a {
     color: var(--text-secondary);
     font-size: 12px;
 }
+#orderRestaurant {
+    width: 200px;
+    min-width: 0;
+    max-width: 200px;
+    height: 42px;
+    padding: 0 12px;
+    box-sizing: border-box;
 
+    background: #fff;
+    border: 1px solid #e2e6ec;
+    border-radius: 8px;
+
+    color: #263238;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+    transition: all 0.2s ease;
+}
+
+#orderRestaurant::placeholder {
+    color: #9ca3af;
+}
+
+#orderRestaurant:focus {
+    border-color: #198754;
+    box-shadow: 0 0 0 3px rgba(25, 135, 84, 0.1);
+}
 .breadcrumb i {
     font-size: 9px;
     color: #aab2bf;

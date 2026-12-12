@@ -43,7 +43,21 @@
 
     <section class="panel" id="order-list-panel">
         <div class="section-heading"><div><span class="eyebrow">MY ORDERS</span><h2>Đơn hàng của tôi</h2></div></div>
+        <form class="list-date-filter" id="order-list-filter">
+            <label>Từ ngày<input type="date" id="order-list-from"></label>
+            <label>Đến ngày<input type="date" id="order-list-to"></label>
+            <div class="list-filter-actions">
+                <button type="submit" class="btn btn-primary">Tìm kiếm</button>
+                <button type="button" class="btn btn-outline" id="order-list-reset">Đặt lại</button>
+            </div>
+        </form>
+        <p class="list-filter-error" id="order-list-filter-error" role="alert" hidden></p>
         <div class="order-list" id="orderList"><p class="empty-state">Đang tải danh sách đơn hàng...</p></div>
+        <nav class="list-pagination" id="order-list-pagination" aria-label="Phân trang đơn hàng" hidden>
+            <button type="button" class="btn btn-outline" id="order-list-previous">Trang trước</button>
+            <span id="order-list-page-label"></span>
+            <button type="button" class="btn btn-outline" id="order-list-next">Trang sau</button>
+        </nav>
     </section>
 
     <!-- Thông tin đơn hàng -->
@@ -127,6 +141,14 @@
         <div class="order-received-action" id="order-received-action" hidden>
             <button type="button" class="btn btn-primary" id="confirm-received-btn">Đã nhận hàng</button>
             <span>Xác nhận sau khi bạn đã nhận món từ người giao hàng.</span>
+        </div>
+        <div class="order-review-action" id="order-review-action" hidden>
+            <button type="button" class="btn btn-primary" id="open-review-btn">Đánh giá đơn hàng</button>
+            <span>Chia sẻ trải nghiệm của bạn về đơn hàng này.</span>
+        </div>
+        <div class="order-review-action" id="shipper-review-action" hidden>
+            <button type="button" class="btn btn-primary" id="open-shipper-review-btn">Đánh giá shipper</button>
+            <span id="shipper-review-action-text">Chia sẻ trải nghiệm giao hàng của bạn.</span>
         </div>
 
         <div class="tracking-steps" id="trackingSteps">
@@ -284,6 +306,70 @@
         <div class="receive-confirm-actions">
             <button type="button" class="btn btn-outline" id="receive-confirm-cancel">Chưa, quay lại</button>
             <button type="button" class="btn btn-primary" id="receive-confirm-submit">Xác nhận đã nhận hàng</button>
+        </div>
+    </section>
+</div>
+
+<div class="receive-confirm-modal order-review-modal" id="order-review-modal" hidden aria-hidden="true">
+    <div class="receive-confirm-overlay" id="order-review-overlay"></div>
+    <section class="receive-confirm-dialog order-review-dialog" role="dialog" aria-modal="true"
+             aria-labelledby="order-review-title" aria-describedby="order-review-description">
+        <div class="receive-confirm-icon order-review-icon" aria-hidden="true">
+            <span class="material-symbols-outlined">rate_review</span>
+        </div>
+        <h2 id="order-review-title">Đánh giá đơn hàng</h2>
+        <p id="order-review-description">Bạn cảm thấy thế nào về món ăn và trải nghiệm giao hàng?</p>
+        <fieldset class="order-review-stars" id="order-review-stars">
+            <legend>Chọn mức đánh giá</legend>
+            <div class="order-review-star-list" role="radiogroup" aria-label="Mức đánh giá từ 1 đến 5 sao">
+                <button type="button" class="order-review-star" data-rating="1" aria-label="1 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star" data-rating="2" aria-label="2 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star" data-rating="3" aria-label="3 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star" data-rating="4" aria-label="4 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star" data-rating="5" aria-label="5 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+            </div>
+            <span class="order-review-rating-label" id="order-review-rating-label">Vui lòng chọn ít nhất 1 sao</span>
+        </fieldset>
+        <label class="order-review-note" for="order-review-note">
+            <span>Ghi chú đánh giá <small>(không bắt buộc)</small></span>
+            <textarea id="order-review-note" maxlength="1000" placeholder="Chia sẻ thêm về trải nghiệm của bạn..."></textarea>
+        </label>
+        <div class="cancel-confirm-error" id="order-review-error" hidden aria-live="polite"></div>
+        <div class="receive-confirm-actions">
+            <button type="button" class="btn btn-outline" id="order-review-later">Để sau</button>
+            <button type="button" class="btn btn-primary" id="order-review-submit" disabled>Gửi đánh giá</button>
+        </div>
+    </section>
+</div>
+
+<div class="receive-confirm-modal order-review-modal" id="shipper-review-modal" hidden aria-hidden="true">
+    <div class="receive-confirm-overlay" id="shipper-review-overlay"></div>
+    <section class="receive-confirm-dialog order-review-dialog" role="dialog" aria-modal="true"
+             aria-labelledby="shipper-review-title" aria-describedby="shipper-review-description">
+        <div class="receive-confirm-icon order-review-icon" aria-hidden="true">
+            <span class="material-symbols-outlined">delivery_dining</span>
+        </div>
+        <h2 id="shipper-review-title">Đánh giá nhân viên giao hàng</h2>
+        <p id="shipper-review-description">Hãy chia sẻ trải nghiệm của bạn với nhân viên giao hàng.</p>
+        <fieldset class="order-review-stars">
+            <legend>Chọn mức đánh giá</legend>
+            <div class="order-review-star-list" role="radiogroup" aria-label="Mức đánh giá shipper từ 1 đến 5 sao">
+                <button type="button" class="order-review-star shipper-review-star" data-rating="1" aria-label="1 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star shipper-review-star" data-rating="2" aria-label="2 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star shipper-review-star" data-rating="3" aria-label="3 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star shipper-review-star" data-rating="4" aria-label="4 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="order-review-star shipper-review-star" data-rating="5" aria-label="5 sao" aria-pressed="false"><span class="material-symbols-outlined">star</span></button>
+            </div>
+            <span class="order-review-rating-label" id="shipper-review-rating-label">Vui lòng chọn ít nhất 1 sao</span>
+        </fieldset>
+        <label class="order-review-note" for="shipper-review-comment">
+            <span>Nhận xét <small>(không bắt buộc)</small></span>
+            <textarea id="shipper-review-comment" maxlength="1000" placeholder="Chia sẻ thêm về thái độ và trải nghiệm giao hàng..."></textarea>
+        </label>
+        <div class="cancel-confirm-error" id="shipper-review-error" hidden aria-live="polite"></div>
+        <div class="receive-confirm-actions">
+            <button type="button" class="btn btn-outline" id="shipper-review-later">Để sau</button>
+            <button type="button" class="btn btn-primary" id="shipper-review-submit" disabled>Gửi đánh giá</button>
         </div>
     </section>
 </div>

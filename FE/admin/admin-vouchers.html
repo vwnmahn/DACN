@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản lý voucher | FCA Culinary</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+    <link rel="stylesheet" href="dashboard.css"><link rel="stylesheet" href="admin-shell.css"><link rel="stylesheet" href="admin-vouchers.css">
+    <script src="admin-shell.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js" defer></script>
+    <script src="../order-realtime.js" defer></script><script src="admin-vouchers.js" defer></script>
+</head>
+<body><div class="admin-layout"><aside class="sidebar" id="sidebar"></aside><div class="main-wrapper"><header class="topbar"></header>
+<main class="dashboard-content voucher-content">
+<section class="page-intro panel"><div class="intro-text"><div class="intro-meta">QUẢN TRỊ HỆ THỐNG</div><h1>Quản lý voucher</h1><p>Quản lý chính sách ưu đãi và theo dõi lịch sử sử dụng voucher.</p></div></section>
+<section class="panel voucher-panel">
+    <h2>Danh sách voucher</h2>
+    <div class="voucher-toolbar"><div class="voucher-filters"><input id="voucher-code-filter" placeholder="Tìm theo mã voucher"><select id="voucher-active-filter"><option value="">Tất cả trạng thái</option><option value="true">Đang kích hoạt</option><option value="false">Ngừng áp dụng</option></select><select id="voucher-category-filter"><option value="">Tất cả loại</option><option value="FREE_SHIP">Miễn phí giao hàng</option><option value="DISH">Món ăn</option><option value="VIP">VIP</option></select><button class="voucher-button" id="voucher-search" type="button">Tìm kiếm</button><button class="voucher-button secondary" id="voucher-reset" type="button">Đặt lại</button></div><button class="voucher-button" id="voucher-create" type="button">Thêm voucher</button></div>
+ <p id="voucher-status" role="status">Đang tải voucher...</p>
+ <div class="voucher-table-wrap"><table class="voucher-table"><thead><tr><th>Mã</th><th>Loại</th><th>Giảm</th><th>Đơn tối thiểu</th><th>Đã dùng/Giới hạn</th><th>Hiệu lực</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="voucher-body"></tbody></table></div>
+ <nav class="voucher-pagination" id="voucher-pagination" hidden><button type="button" id="voucher-prev">Trang trước</button><span id="voucher-page"></span><button type="button" id="voucher-next">Trang sau</button></nav>
+</section>
+<section class="panel voucher-panel"><h2>Tra cứu voucher theo ID khách hàng</h2><div class="voucher-customer-search"><input id="voucher-customer-id" type="number" min="1" placeholder="Nhập ID khách hàng"><button class="voucher-button" id="voucher-customer-search" type="button">Tra cứu</button></div><p id="voucher-usage-status" role="status">Nhập ID khách hàng để tra cứu.</p><div class="voucher-usage-grid" id="voucher-usage-body"></div></section>
+<footer class="dashboard-footer">FCA Culinary Admin Portal</footer></main></div></div>
+<div class="voucher-modal" id="voucher-modal" hidden><div class="voucher-modal-backdrop" data-close-voucher></div><section class="voucher-dialog" role="dialog" aria-modal="true"><div class="voucher-dialog-head"><h2 id="voucher-modal-title">Thêm voucher</h2><button type="button" data-close-voucher aria-label="Đóng">×</button></div><form id="voucher-form"><input id="voucher-id" type="hidden"><div class="voucher-form-grid"><label>Mã voucher<input id="voucher-code" maxlength="50" required></label><label>Loại voucher<select id="voucher-category"><option value="FREE_SHIP">Miễn phí giao hàng</option><option value="DISH">Món ăn</option><option value="VIP">VIP</option></select></label><label>Kiểu giảm<select id="voucher-discount-type"><option value="PERCENTAGE">Phần trăm</option><option value="FIXED_AMOUNT">Số tiền cố định</option></select></label><label>Giá trị giảm<input id="voucher-discount-value" type="number" min="0.01" step="0.01" required></label><label>Đơn tối thiểu<input id="voucher-min-order" type="number" min="0" step="0.01" required></label><label>Giảm tối đa<input id="voucher-max-discount" type="number" min="0.01" step="0.01"></label><label>Giới hạn sử dụng<input id="voucher-usage-limit" type="number" min="1" required></label><label>Giới hạn/khách<input id="voucher-user-limit" type="number" min="1" required></label><label>Restaurant ID<input id="voucher-restaurant-id" type="number" min="1"></label><label>Ngày bắt đầu<input id="voucher-start" type="datetime-local" required></label><label>Ngày kết thúc<input id="voucher-end" type="datetime-local" required></label><label class="voucher-checkbox"><input id="voucher-active" type="checkbox" checked> Kích hoạt</label><label class="voucher-description">Mô tả<textarea id="voucher-description" maxlength="255"></textarea></label></div><p class="voucher-error" id="voucher-form-error" hidden></p><div class="voucher-form-actions"><button class="voucher-button secondary" type="button" data-close-voucher>Hủy</button><button class="voucher-button" id="voucher-submit" type="submit">Lưu voucher</button></div></form></section></div>
+</body></html>

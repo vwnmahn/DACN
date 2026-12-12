@@ -1,11 +1,17 @@
 (function () {
     "use strict";
 
+    const reviewMenuStyles = document.createElement("link");
+    reviewMenuStyles.rel = "stylesheet";
+    reviewMenuStyles.href = new URL("admin-review-menu.css", document.currentScript.src).href;
+    document.head.appendChild(reviewMenuStyles);
+
     const pages = [
         { file: "dashboard.html", icon: "dashboard", label: "Tổng quan" },
         { file: "admin-branches.html", icon: "store", label: "Nhà hàng & Chi nhánh" },
         { file: "menu-management.html", icon: "restaurant", label: "Thực đơn & Món ăn" },
         { file: "reservations-orders.html", icon: "event_note", label: "Đặt bàn & Đơn hàng" },
+        { file: "admin-vouchers.html", icon: "confirmation_number", label: "Quản lý voucher" },
         { file: "admin-revenue.html", icon: "monitoring", label: "Doanh thu & Báo cáo" },
         { file: "admin-accounts.html", icon: "manage_accounts", label: "Tài khoản & Phân quyền" }
     ];
@@ -137,6 +143,28 @@
                 <span>${page.label}</span>
             </a>`).join("");
 
+        const reviewPages = [
+            { file: "admin-restaurant-reviews.html", icon: "store", label: "Đánh giá nhà hàng" },
+            { file: "admin-shipper-reviews.html", icon: "delivery_dining", label: "Đánh giá nhân viên giao hàng (shipper)" }
+        ];
+        const reviewsActive = reviewPages.some(page => page.file === activeFile);
+        const reviewMenu = `
+            <details class="admin-review-menu"${reviewsActive ? " open" : ""}>
+                <summary class="nav-link${reviewsActive ? " active" : ""}">
+                    <span class="material-symbols-outlined">reviews</span>
+                    <span>Quản lý đánh giá</span>
+                    <span class="material-symbols-outlined" data-review-chevron aria-hidden="true">${reviewsActive ? "expand_less" : "expand_more"}</span>
+                </summary>
+                <div class="admin-review-submenu">
+                    ${reviewPages.map(page => `
+                        <a href="${page.file}" class="nav-link${page.file === activeFile ? " active" : ""}"
+                           ${page.file === activeFile ? 'aria-current="page"' : ""}>
+                            <span class="material-symbols-outlined" aria-hidden="true">${page.icon}</span>
+                            <span>${page.label}</span>
+                        </a>`).join("")}
+                </div>
+            </details>`;
+
         return `
             <div>
                 <div class="brand">
@@ -148,7 +176,7 @@
                 </div>
                 <div class="sidebar-section">
                     <p class="sidebar-heading">QUẢN TRỊ HỆ THỐNG</p>
-                    <nav class="sidebar-nav" aria-label="Điều hướng quản trị">${links}</nav>
+                    <nav class="sidebar-nav" aria-label="Điều hướng quản trị">${links}${reviewMenu}</nav>
                 </div>
             </div>
             <div class="sidebar-bottom">
@@ -204,6 +232,10 @@
         sidebar.id = "sidebar";
         sidebar.className = "sidebar admin-shell-sidebar";
         sidebar.innerHTML = sidebarMarkup(currentFile());
+        const reviewMenu = sidebar.querySelector(".admin-review-menu");
+        reviewMenu.addEventListener("toggle", () => {
+            reviewMenu.querySelector("[data-review-chevron]").textContent = reviewMenu.open ? "expand_less" : "expand_more";
+        });
 
         topbar.className = "topbar admin-shell-topbar";
         topbar.innerHTML = topbarMarkup();

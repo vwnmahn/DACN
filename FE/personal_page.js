@@ -22,6 +22,13 @@
   let profileConfirmOpen = false;
   let refreshAccessTokenPromise = null;
   let orderRealtimeConnection = null;
+  let reservationHistory = [];
+  const LIST_PAGE_SIZE = 5;
+  const listStates = {
+    active: { page: 0, from: '', to: '' },
+    recent: { page: 0, from: '', to: '' },
+    reservation: { page: 0, from: '', to: '' },
+  };
 
 
 
@@ -132,6 +139,46 @@
     })[status] || status || 'Không xác định';
   }
 
+  function dateKey(value) {
+    if (!value) return '';
+    const source = String(value);
+    const localDate = source.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (localDate && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(source)) return localDate[1];
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(date);
+  }
+
+  function filteredByDate(items, state, field) {
+    return items.filter((item) => {
+      if (!state.from && !state.to) return true;
+      const value = dateKey(item[field]);
+      return value && (!state.from || value >= state.from) && (!state.to || value <= state.to);
+    });
+  }
+
+  function paginate(items, state) {
+    const totalPages = Math.ceil(items.length / LIST_PAGE_SIZE);
+    if (totalPages && state.page >= totalPages) state.page = totalPages - 1;
+    if (!totalPages) state.page = 0;
+    return {
+      items: items.slice(state.page * LIST_PAGE_SIZE, (state.page + 1) * LIST_PAGE_SIZE),
+      totalPages,
+    };
+  }
+
+  function renderPagination(prefix, state, totalPages) {
+    const pagination = document.getElementById(`${prefix}-pagination`);
+    if (!pagination) return;
+    pagination.hidden = totalPages <= 1;
+    document.getElementById(`${prefix}-page-label`).textContent = totalPages
+      ? `Trang ${state.page + 1} / ${totalPages}` : '';
+    document.getElementById(`${prefix}-previous`).disabled = state.page <= 0;
+    document.getElementById(`${prefix}-next`).disabled = state.page + 1 >= totalPages;
+  }
+
   function renderReservations(reservations) {
     const container = document.getElementById('reservation-history-list');
     const status = document.getElementById('reservation-history-status');
@@ -164,6 +211,19 @@
       </article>`).join('');
   }
 
+  function renderReservationHistory() {
+    const filtered = filteredByDate(reservationHistory, listStates.reservation, 'startTime');
+    const result = paginate(filtered, listStates.reservation);
+    renderReservations(result.items);
+    if (!result.items.length && reservationHistory.length
+        && (listStates.reservation.from || listStates.reservation.to)) {
+      const status = document.getElementById('reservation-history-status');
+      status.textContent = 'Không có lượt đặt bàn trong khoảng ngày đã chọn.';
+      status.classList.remove('hidden', 'text-error');
+    }
+    renderPagination('reservation-history', listStates.reservation, result.totalPages);
+  }
+
 async function loadReservations(force = false) {
   if (reservationsLoading || (reservationsLoaded && !force)) return;
 
@@ -180,13 +240,14 @@ async function loadReservations(force = false) {
   try {
     const reservations = await request(`${API}/table-reservations/mine`);
     const list = Array.isArray(reservations) ? reservations : [];
+    reservationHistory = list;
 
     // Badge đếm tất cả lượt đặt bàn, bao gồm cả lượt đã hủy.
     if (badge) {
       badge.textContent = list.length;
     }
 
-    renderReservations(list);
+    renderReservationHistory();
     reservationsLoaded = true;
   } catch (error) {
     if (status) {
@@ -292,6 +353,53 @@ async function loadReservations(force = false) {
       ?.addEventListener('click', () => {
         document.getElementById('cancel-reservation-success-modal').hidden = true;
       });
+  }
+
+  function bindListControls(prefix, state, render) {
+    const form = document.getElementById(`${prefix}-filter`);
+    const fromInput = document.getElementById(`${prefix}-from`);
+    const toInput = document.getElementById(`${prefix}-to`);
+    const error = document.getElementById(`${prefix}-filter-error`);
+    form?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const from = fromInput.value;
+      const to = toInput.value;
+      if (from && to && from > to) {
+        error.textContent = 'Từ ngày không được lớn hơn Đến ngày.';
+        error.hidden = false;
+        return;
+      }
+      error.hidden = true;
+      state.from = from;
+      state.to = to;
+      state.page = 0;
+      render();
+    });
+    document.getElementById(`${prefix}-reset`)?.addEventListener('click', () => {
+      fromInput.value = '';
+      toInput.value = '';
+      error.hidden = true;
+      state.from = '';
+      state.to = '';
+      state.page = 0;
+      render();
+    });
+    document.getElementById(`${prefix}-previous`)?.addEventListener('click', () => {
+      if (state.page > 0) {
+        state.page -= 1;
+        render();
+      }
+    });
+    document.getElementById(`${prefix}-next`)?.addEventListener('click', () => {
+      state.page += 1;
+      render();
+    });
+  }
+
+  function setupListControls() {
+    bindListControls('active-order', listStates.active, renderUserOrders);
+    bindListControls('recent-order', listStates.recent, renderUserOrders);
+    bindListControls('reservation-history', listStates.reservation, renderReservationHistory);
   }
 
 
@@ -416,6 +524,7 @@ async function loadReservations(force = false) {
 
     const nameEl = document.getElementById('user-display-name');
     const emailEl = document.getElementById('user-display-email');
+    const customerIdEl = document.getElementById('user-customer-id');
     const tierEl = document.getElementById('user-tier-badge');
     const pointsEl = document.getElementById('user-points');
     const orderBadge = document.getElementById('order-count-badge');
@@ -424,6 +533,8 @@ async function loadReservations(force = false) {
 
     if (nameEl) nameEl.textContent = user.username || '—';
     if (emailEl) emailEl.textContent = user.email || '—';
+    if (customerIdEl) customerIdEl.textContent = user.id == null
+      ? 'ID khách hàng: Chưa xác định' : `ID khách hàng: ${user.id}`;
     if (avatar && user.avatarUrl) {
       const image = document.createElement('img');
       image.className = 'w-full h-full object-cover';
@@ -665,10 +776,28 @@ async function loadReservations(force = false) {
   function renderUserOrders() {
     const orderBadge = document.getElementById('order-count-badge');
     if (orderBadge) orderBadge.textContent = userOrders.length;
-    renderActiveOrders(userOrders.filter(
+    const activeOrders = filteredByDate(userOrders.filter(
       (order) => order.status !== 'COMPLETED' && order.status !== 'CANCELLED'
-    ));
-    renderRecentOrders(userOrders.filter((order) => order.status === 'COMPLETED'));
+    ), listStates.active, 'createdAt');
+    const recentOrders = filteredByDate(
+      userOrders.filter((order) => order.status === 'COMPLETED'), listStates.recent, 'createdAt'
+    );
+    const activePage = paginate(activeOrders, listStates.active);
+    const recentPage = paginate(recentOrders, listStates.recent);
+    renderActiveOrders(activePage.items);
+    renderRecentOrders(recentPage.items);
+    if (!activePage.items.length && userOrders.length
+        && (listStates.active.from || listStates.active.to)) {
+      document.getElementById('active-order-container').innerHTML =
+        '<p class="text-on-surface-variant">Không có đơn đang xử lý trong khoảng ngày đã chọn.</p>';
+    }
+    if (!recentPage.items.length && userOrders.length
+        && (listStates.recent.from || listStates.recent.to)) {
+      document.getElementById('recent-order-container').innerHTML =
+        '<p class="text-on-surface-variant">Không có đơn đã giao trong khoảng ngày đã chọn.</p>';
+    }
+    renderPagination('active-order', listStates.active, activePage.totalPages);
+    renderPagination('recent-order', listStates.recent, recentPage.totalPages);
   }
 
   async function applyPendingOrderEvents() {
@@ -745,10 +874,16 @@ async function loadCompletedOrders(force = false) {
         const currentId = window.FCA_ORDER_REALTIME.accountIdFromToken(localStorage.getItem('userAccessToken') || '');
         return currentId ? [
           `/topic/accounts/${currentId}/orders`,
-          `/topic/accounts/${currentId}/reservations`
+          `/topic/accounts/${currentId}/reservations`,
+          `/topic/accounts/${currentId}/vouchers`,
+          '/topic/users/vouchers'
         ] : [];
       },
       onEvent: async (event) => {
+        if (event?.voucherId) {
+          if (ownedVouchersLoaded) await loadOwnedVouchers(true);
+          return;
+        }
         if (event?.reservationId) {
           if (event.accountId && String(event.accountId) !== accountId) return;
           console.info('[User reservation realtime] Processing event', {
@@ -957,6 +1092,7 @@ async function loadCompletedOrders(force = false) {
     setupPersonalPanels();
     initializeOrderRealtime();
     setupReservationHistory();
+    setupListControls();
     setupProfileActions();
     try {
       await loadAccount();

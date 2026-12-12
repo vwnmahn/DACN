@@ -79,6 +79,14 @@ let lastStatusCode = null;
 let serverTimeOffset = 0;
 let cancelPending = false;
 let confirmReceivedPending = false;
+let reviewPending = false;
+let selectedReviewRating = 0;
+let reviewModalPreviousFocus = null;
+let reviewPointerStartedOnOverlay = false;
+let shipperReviewPending = false;
+let selectedShipperRating = 0;
+let shipperReviewModalPreviousFocus = null;
+let shipperReviewPointerStartedOnOverlay = false;
 let receiveModalPreviousFocus = null;
 let receivePointerStartedOnOverlay = false;
 let cancelModalPreviousFocus = null;
@@ -87,6 +95,32 @@ let cancelWindowTimer = null;
 let refreshAccessTokenPromise = null;
 let orderRealtimeConnection = null;
 const pendingOrderEvents = new Map();
+const ORDER_PAGE_SIZE = 5;
+let allOrders = [];
+let orderListPage = 0;
+let orderListFrom = "";
+let orderListTo = "";
+
+function dateKey(value) {
+    if (!value) return "";
+    const source = String(value);
+    const localDate = source.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (localDate && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(source)) return localDate[1];
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(date);
+}
+
+function filteredOrders() {
+    return allOrders.filter(order => {
+        if (!orderListFrom && !orderListTo) return true;
+        const createdDate = dateKey(order.createdAt);
+        return createdDate && (!orderListFrom || createdDate >= orderListFrom)
+            && (!orderListTo || createdDate <= orderListTo);
+    });
+}
 
 function mergeOrderEvent(order, event) {
     if (!order || !event || String(order.id) !== String(event.orderId)) return order;
@@ -217,6 +251,186 @@ function renderReceivedAction(order) {
     button.textContent = confirmReceivedPending ? "Đang xác nhận..." : "Đã nhận hàng";
 }
 
+function renderReviewAction(order) {
+    const wrapper = $("order-review-action");
+    const button = $("open-review-btn");
+    if (!wrapper || !button) return;
+    const canReview = getOrderStatus(order) === "COMPLETED"
+        && order.reviewStatusKnown === true
+        && order.reviewed !== true;
+    wrapper.hidden = !canReview;
+    button.disabled = reviewPending;
+}
+
+function renderShipperReviewAction(order) {
+    const wrapper = $("shipper-review-action");
+    const button = $("open-shipper-review-btn");
+    const text = $("shipper-review-action-text");
+    if (!wrapper || !button || !text) return;
+    const completed = getOrderStatus(order) === "COMPLETED";
+    const known = order.shipperReviewStatusKnown === true;
+    const reviewed = order.shipperReviewed === true;
+    const eligible = order.shipperReviewEligible === true;
+    wrapper.hidden = !completed || !known || (!eligible && !reviewed);
+    button.hidden = reviewed;
+    button.disabled = shipperReviewPending;
+    text.textContent = reviewed
+        ? "Bạn đã đánh giá nhân viên giao hàng của đơn này."
+        : "Chia sẻ trải nghiệm giao hàng của bạn.";
+}
+
+function selectReviewRating(rating) {
+    selectedReviewRating = Number(rating) || 0;
+    document.querySelectorAll(".order-review-star").forEach((button) => {
+        const selected = Number(button.dataset.rating) <= selectedReviewRating;
+        button.classList.toggle("is-selected", selected);
+        button.setAttribute("aria-pressed", String(Number(button.dataset.rating) === selectedReviewRating));
+    });
+    $("order-review-rating-label").textContent = selectedReviewRating
+        ? `${selectedReviewRating} sao đã được chọn`
+        : "Vui lòng chọn ít nhất 1 sao";
+    $("order-review-submit").disabled = reviewPending || selectedReviewRating < 1;
+    $("order-review-error").hidden = true;
+}
+
+function openReviewModal() {
+    if (reviewPending || !currentOrder?.id || currentOrder.reviewed === true) return;
+    reviewModalPreviousFocus = document.activeElement;
+    selectedReviewRating = 0;
+    $("order-review-note").value = "";
+    $("order-review-error").hidden = true;
+    selectReviewRating(0);
+    $("order-review-modal").hidden = false;
+    $("order-review-modal").setAttribute("aria-hidden", "false");
+    document.body.classList.add("receive-modal-open");
+    document.querySelector(".order-review-star")?.focus();
+}
+
+function closeReviewModal() {
+    if (reviewPending) return;
+    $("order-review-modal").hidden = true;
+    $("order-review-modal").setAttribute("aria-hidden", "true");
+    document.body.classList.remove("receive-modal-open");
+    reviewModalPreviousFocus?.focus?.();
+    reviewModalPreviousFocus = null;
+    if (currentOrder?.shipperReviewEligible === true && currentOrder?.shipperReviewed !== true) {
+        window.setTimeout(openShipperReviewModal, 0);
+    }
+}
+
+function selectShipperReviewRating(rating) {
+    selectedShipperRating = Number(rating) || 0;
+    document.querySelectorAll(".shipper-review-star").forEach((button) => {
+        const selected = Number(button.dataset.rating) <= selectedShipperRating;
+        button.classList.toggle("is-selected", selected);
+        button.setAttribute("aria-pressed", String(Number(button.dataset.rating) === selectedShipperRating));
+    });
+    $("shipper-review-rating-label").textContent = selectedShipperRating
+        ? `${selectedShipperRating} sao đã được chọn`
+        : "Vui lòng chọn ít nhất 1 sao";
+    $("shipper-review-submit").disabled = shipperReviewPending || selectedShipperRating < 1;
+    $("shipper-review-error").hidden = true;
+}
+
+function openShipperReviewModal() {
+    if (shipperReviewPending || !currentOrder?.id
+        || currentOrder.shipperReviewEligible !== true || currentOrder.shipperReviewed === true) return;
+    shipperReviewModalPreviousFocus = document.activeElement;
+    selectedShipperRating = 0;
+    $("shipper-review-comment").value = "";
+    $("shipper-review-error").hidden = true;
+    selectShipperReviewRating(0);
+    $("shipper-review-modal").hidden = false;
+    $("shipper-review-modal").setAttribute("aria-hidden", "false");
+    document.body.classList.add("receive-modal-open");
+    document.querySelector(".shipper-review-star")?.focus();
+}
+
+function closeShipperReviewModal() {
+    if (shipperReviewPending) return;
+    $("shipper-review-modal").hidden = true;
+    $("shipper-review-modal").setAttribute("aria-hidden", "true");
+    document.body.classList.remove("receive-modal-open");
+    shipperReviewModalPreviousFocus?.focus?.();
+    shipperReviewModalPreviousFocus = null;
+}
+
+async function submitShipperReview() {
+    if (shipperReviewPending || !currentOrder?.id || selectedShipperRating < 1) return;
+    shipperReviewPending = true;
+    const submit = $("shipper-review-submit");
+    const later = $("shipper-review-later");
+    submit.disabled = true;
+    submit.textContent = "Đang gửi...";
+    later.disabled = true;
+    try {
+        await request(`/api/v1/orders/${encodeURIComponent(currentOrder.id)}/shipper-review`, {
+            method: "POST",
+            body: JSON.stringify({
+                rating: selectedShipperRating,
+                comment: $("shipper-review-comment").value.trim() || null
+            })
+        });
+        currentOrder.shipperReviewed = true;
+        currentOrder.shipperReviewStatusKnown = true;
+        renderShipperReviewAction(currentOrder);
+        shipperReviewPending = false;
+        closeShipperReviewModal();
+        showNotice("Cảm ơn bạn đã đánh giá nhân viên giao hàng!");
+    } catch (error) {
+        const message = $("shipper-review-error");
+        message.textContent = error.message || "Không thể gửi đánh giá shipper. Vui lòng thử lại.";
+        message.hidden = false;
+    } finally {
+        shipperReviewPending = false;
+        submit.textContent = "Gửi đánh giá";
+        submit.disabled = selectedShipperRating < 1;
+        later.disabled = false;
+    }
+}
+
+function openPostDeliveryReviews() {
+    if (currentOrder?.reviewed !== true) {
+        openReviewModal();
+    } else {
+        openShipperReviewModal();
+    }
+}
+
+async function submitOrderReview() {
+    if (reviewPending || !currentOrder?.id || selectedReviewRating < 1) return;
+    reviewPending = true;
+    const submit = $("order-review-submit");
+    const later = $("order-review-later");
+    submit.disabled = true;
+    submit.textContent = "Đang gửi...";
+    later.disabled = true;
+    try {
+        await request(`/api/v1/orders/${encodeURIComponent(currentOrder.id)}/review`, {
+            method: "POST",
+            body: JSON.stringify({
+                rating: selectedReviewRating,
+                note: $("order-review-note").value.trim() || null
+            })
+        });
+        currentOrder.reviewed = true;
+        currentOrder.reviewStatusKnown = true;
+        renderReviewAction(currentOrder);
+        reviewPending = false;
+        closeReviewModal();
+        showNotice("Cảm ơn bạn đã gửi đánh giá!");
+    } catch (error) {
+        const message = $("order-review-error");
+        message.textContent = error.message || "Không thể gửi đánh giá. Vui lòng thử lại.";
+        message.hidden = false;
+    } finally {
+        reviewPending = false;
+        submit.textContent = "Gửi đánh giá";
+        submit.disabled = selectedReviewRating < 1;
+        later.disabled = false;
+    }
+}
+
 function setReceiveModalState(type, title, message) {
     const modal = $("receive-confirm-modal");
     const icon = $("receive-confirm-icon")?.querySelector(".material-symbols-outlined");
@@ -287,19 +501,25 @@ async function confirmReceivedOrder() {
     confirmReceivedPending = true;
     setReceiveModalProcessing(true);
     renderReceivedAction(currentOrder);
+    let confirmedSuccessfully = false;
     try {
         await request(`/api/v1/orders/${encodeURIComponent(currentOrder.id)}/confirm-received`, {
             method: "PATCH"
         });
         await fetchOrder(currentOrder.id);
-        showReceiveResult(true, "Đơn hàng đã hoàn thành. Cảm ơn bạn đã xác nhận!");
+        confirmedSuccessfully = true;
     } catch (error) {
         await fetchOrder(currentOrder.id);
         showReceiveResult(false, error.message || "Không thể xác nhận đã nhận hàng.");
     } finally {
         confirmReceivedPending = false;
         setReceiveModalProcessing(false);
-        if ($("receive-confirm-submit")?.hidden) $("receive-confirm-cancel")?.focus();
+        if (confirmedSuccessfully) {
+            closeReceiveModal();
+            openPostDeliveryReviews();
+        } else if ($("receive-confirm-submit")?.hidden) {
+            $("receive-confirm-cancel")?.focus();
+        }
         if (currentOrder) renderReceivedAction(currentOrder);
     }
 }
@@ -676,6 +896,8 @@ function renderOrder(order) {
     currentOrder = order;
     renderCancelAction(order);
     renderReceivedAction(order);
+    renderReviewAction(order);
+    renderShipperReviewAction(order);
     const cancellationDetail = String(order.cancellationDetail ?? "").trim();
     const cancellationWrapper = $("order-cancellation-detail");
     cancellationWrapper.hidden = getOrderStatus(order) !== "CANCELLED" || !cancellationDetail;
@@ -774,14 +996,20 @@ function renderDeliveryEstimate(order) {
     $("deliveryOverdueAlert").hidden = order.deliveryOverdue !== true;
 }
 
-function renderOrderList(orders) {
+function renderOrderList() {
     const container = $("orderList");
+    const orders = filteredOrders();
+    const totalPages = Math.ceil(orders.length / ORDER_PAGE_SIZE);
+    if (totalPages && orderListPage >= totalPages) orderListPage = totalPages - 1;
+    const visibleOrders = orders.slice(orderListPage * ORDER_PAGE_SIZE,
+        (orderListPage + 1) * ORDER_PAGE_SIZE);
     container.replaceChildren();
     if (!orders.length) {
-        container.innerHTML = '<p class="empty-state">Bạn chưa có đơn hàng nào.</p>';
-        return;
+        container.innerHTML = `<p class="empty-state">${allOrders.length
+            ? "Không có đơn hàng trong khoảng ngày đã chọn."
+            : "Bạn chưa có đơn hàng nào."}</p>`;
     }
-    orders.forEach((rawOrder) => {
+    visibleOrders.forEach((rawOrder) => {
         const order = mergeOrderEvent(rawOrder, pendingOrderEvents.get(String(rawOrder.id)));
         const button = document.createElement("button");
         button.type = "button";
@@ -796,12 +1024,18 @@ function renderOrderList(orders) {
         });
         container.appendChild(button);
     });
+    const pagination = $("order-list-pagination");
+    pagination.hidden = totalPages <= 1;
+    $("order-list-page-label").textContent = totalPages ? `Trang ${orderListPage + 1} / ${totalPages}` : "";
+    $("order-list-previous").disabled = orderListPage <= 0;
+    $("order-list-next").disabled = orderListPage + 1 >= totalPages;
 }
 
 async function loadOrders() {
     const orders = await request("/api/v1/orders");
     const list = Array.isArray(orders) ? orders : [];
-    renderOrderList(list);
+    allOrders = list;
+    renderOrderList();
     return list;
 }
 
@@ -846,6 +1080,31 @@ async function fetchOrder(requestedOrderId) {
             order.paymentStatus = payment.paymentStatus;
         } catch (paymentError) {
             order.paymentStatus = order.paymentStatus || "";
+        }
+        if (getOrderStatus(order) === "COMPLETED") {
+            try {
+                const reviewStatus = await request(`/api/v1/orders/${encodeURIComponent(order.id)}/review`);
+                order.reviewed = reviewStatus.reviewed === true;
+                order.reviewStatusKnown = true;
+            } catch (reviewError) {
+                order.reviewStatusKnown = false;
+            }
+            try {
+                const shipperReviewStatus = await request(
+                    `/api/v1/orders/${encodeURIComponent(order.id)}/shipper-review`
+                );
+                order.shipperReviewed = shipperReviewStatus.reviewed === true;
+                order.shipperReviewEligible = shipperReviewStatus.eligible === true;
+                order.shipperReviewStatusKnown = true;
+            } catch (shipperReviewError) {
+                order.shipperReviewStatusKnown = false;
+            }
+        } else {
+            order.reviewed = false;
+            order.reviewStatusKnown = true;
+            order.shipperReviewed = false;
+            order.shipperReviewEligible = false;
+            order.shipperReviewStatusKnown = true;
         }
         const queuedEvent = pendingOrderEvents.get(String(order.id));
         if (queuedEvent) {
@@ -905,6 +1164,11 @@ function initializeOrderRealtime() {
             pendingOrderEvents.set(eventKey, event);
             window.setTimeout(() => pendingOrderEvents.delete(eventKey), 300000);
             updateOrderListStatus(event);
+            try {
+                await loadOrders();
+            } catch (error) {
+                console.error("[User order realtime] Không đồng bộ được danh sách đơn hàng:", error);
+            }
 
             const visibleOrderId = getOrderIdFromUrl() || currentOrder?.id;
             if (visibleOrderId && eventKey === String(visibleOrderId)) {
@@ -918,7 +1182,10 @@ function initializeOrderRealtime() {
             }
         },
         onConnected: reconnected => {
-            if (reconnected) fetchOrder();
+            if (reconnected) {
+                loadOrders().catch(error => showNotice(error.message, true));
+                fetchOrder();
+            }
         },
         onAuthError: () => {
             localStorage.removeItem("userAccessToken");
@@ -929,6 +1196,43 @@ function initializeOrderRealtime() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    $("order-list-filter")?.addEventListener("submit", event => {
+        event.preventDefault();
+        const from = $("order-list-from").value;
+        const to = $("order-list-to").value;
+        const error = $("order-list-filter-error");
+        if (from && to && from > to) {
+            error.textContent = "Từ ngày không được lớn hơn Đến ngày.";
+            error.hidden = false;
+            return;
+        }
+        error.hidden = true;
+        orderListFrom = from;
+        orderListTo = to;
+        orderListPage = 0;
+        renderOrderList();
+    });
+    $("order-list-reset")?.addEventListener("click", () => {
+        $("order-list-from").value = "";
+        $("order-list-to").value = "";
+        $("order-list-filter-error").hidden = true;
+        orderListFrom = "";
+        orderListTo = "";
+        orderListPage = 0;
+        renderOrderList();
+    });
+    $("order-list-previous")?.addEventListener("click", () => {
+        if (orderListPage > 0) {
+            orderListPage -= 1;
+            renderOrderList();
+        }
+    });
+    $("order-list-next")?.addEventListener("click", () => {
+        if ((orderListPage + 1) * ORDER_PAGE_SIZE < filteredOrders().length) {
+            orderListPage += 1;
+            renderOrderList();
+        }
+    });
     $("refreshBtn")?.addEventListener("click", () => fetchOrder());
     $("cancel-order-btn")?.addEventListener("click", openCancelConfirmation);
     $("cancel-confirm-keep")?.addEventListener("click", closeCancelConfirmation);
@@ -956,6 +1260,40 @@ document.addEventListener("DOMContentLoaded", () => {
     $("confirm-received-btn")?.addEventListener("click", openReceiveConfirmation);
     $("receive-confirm-submit")?.addEventListener("click", confirmReceivedOrder);
     $("receive-confirm-cancel")?.addEventListener("click", closeReceiveModal);
+    $("open-review-btn")?.addEventListener("click", openReviewModal);
+    $("order-review-later")?.addEventListener("click", closeReviewModal);
+    $("order-review-submit")?.addEventListener("click", submitOrderReview);
+    document.querySelectorAll(".order-review-star").forEach((button) => {
+        button.addEventListener("click", () => selectReviewRating(button.dataset.rating));
+    });
+    const reviewOverlay = $("order-review-overlay");
+    reviewOverlay?.addEventListener("pointerdown", () => {
+        reviewPointerStartedOnOverlay = true;
+    });
+    reviewOverlay?.addEventListener("pointerup", () => {
+        if (reviewPointerStartedOnOverlay) closeReviewModal();
+        reviewPointerStartedOnOverlay = false;
+    });
+    reviewOverlay?.addEventListener("pointercancel", () => {
+        reviewPointerStartedOnOverlay = false;
+    });
+    $("open-shipper-review-btn")?.addEventListener("click", openShipperReviewModal);
+    $("shipper-review-later")?.addEventListener("click", closeShipperReviewModal);
+    $("shipper-review-submit")?.addEventListener("click", submitShipperReview);
+    document.querySelectorAll(".shipper-review-star").forEach((button) => {
+        button.addEventListener("click", () => selectShipperReviewRating(button.dataset.rating));
+    });
+    const shipperReviewOverlay = $("shipper-review-overlay");
+    shipperReviewOverlay?.addEventListener("pointerdown", () => {
+        shipperReviewPointerStartedOnOverlay = true;
+    });
+    shipperReviewOverlay?.addEventListener("pointerup", () => {
+        if (shipperReviewPointerStartedOnOverlay) closeShipperReviewModal();
+        shipperReviewPointerStartedOnOverlay = false;
+    });
+    shipperReviewOverlay?.addEventListener("pointercancel", () => {
+        shipperReviewPointerStartedOnOverlay = false;
+    });
     const receiveOverlay = $("receive-confirm-overlay");
     receiveOverlay?.addEventListener("pointerdown", () => {
         receivePointerStartedOnOverlay = true;

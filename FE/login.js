@@ -238,6 +238,192 @@ async function callAuthApi(endpoint, payload) {
   return result;
 }
 
+async function loadSocialConfig() {
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}/social-config`, {
+      headers: { Accept: "application/json" }
+    });
+  } catch {
+    throw new Error("Không thể tải cấu hình đăng nhập mạng xã hội từ Backend.");
+  }
+
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(extractValidationMessage(result) || "Không thể tải cấu hình đăng nhập mạng xã hội.");
+  }
+
+  return result?.data ?? result ?? {};
+}
+
+function loadExternalScript(id, source) {
+  const existing = document.getElementById(id);
+  if (existing) {
+    if (existing.dataset.loaded === "true") return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      existing.addEventListener("load", resolve, { once: true });
+      existing.addEventListener("error", () => reject(new Error("Không thể tải SDK đăng nhập.")), { once: true });
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.id = id;
+    script.src = source;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      script.dataset.loaded = "true";
+      resolve();
+    };
+    script.onerror = () => reject(new Error("Không thể tải SDK đăng nhập. Hãy kiểm tra kết nối mạng."));
+    document.head.appendChild(script);
+  });
+}
+
+function completeAuthentication(result) {
+  const data = result?.data ?? result;
+  const role = typeof data?.account?.role === "string"
+    ? data.account.role.trim().toUpperCase()
+    : "";
+
+  if (role !== "ADMIN" && role !== "USER") {
+    throw new Error("Phản hồi đăng nhập không chứa vai trò tài khoản hợp lệ.");
+  }
+  if (!data?.accessToken || !data?.refreshToken) {
+    throw new Error("Phản hồi đăng nhập không chứa đầy đủ token xác thực.");
+  }
+
+  const accessTokenKey = role === "ADMIN" ? "adminAccessToken" : "userAccessToken";
+  const refreshTokenKey = role === "ADMIN" ? "adminRefreshToken" : "userRefreshToken";
+  localStorage.setItem(accessTokenKey, data.accessToken);
+  localStorage.setItem(refreshTokenKey, data.refreshToken);
+
+  // Chỉ loại bỏ key cũ dùng chung; không tác động phiên của vai trò còn lại.
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  window.location.href = role === "ADMIN" ? "admin/dashboard.html" : "Home.html";
+}
+
+function setSocialButtonBusy(button, busy) {
+  button.disabled = busy;
+  button.classList.toggle("opacity-60", busy);
+  button.classList.toggle("cursor-not-allowed", busy);
+}
+
+async function initializeSocialLogin() {
+  const googleButton = document.getElementById("google-login-button");
+  const facebookButton = document.getElementById("facebook-login-button");
+  if (!googleButton || !facebookButton) return;
+
+  let configPromise;
+  const getConfig = () => configPromise ??= loadSocialConfig();
+  let googleTokenClient = null;
+  let googleInitError = null;
+  let facebookInitialized = false;
+
+  const finishSocialLogin = async (provider, token, button) => {
+    setSocialButtonBusy(button, true);
+    try {
+      const result = await callAuthApi(provider, { token });
+      completeAuthentication(result);
+    } catch (error) {
+      showAuthMessage(error.message || "Đăng nhập mạng xã hội thất bại.", "error");
+      setSocialButtonBusy(button, false);
+    }
+  };
+
+  // Tải và khởi tạo trước để requestAccessToken được gọi đồng bộ trong thao tác click;
+  // nếu chờ network bên trong click, trình duyệt có thể coi popup là không do người dùng mở.
+  setSocialButtonBusy(googleButton, true);
+  getConfig()
+    .then(config => {
+      if (!config.googleClientId) {
+        throw new Error("Backend chưa cấu hình Google Client ID.");
+      }
+      return loadExternalScript("google-identity-services", "https://accounts.google.com/gsi/client")
+        .then(() => config);
+    })
+    .then(config => {
+      googleTokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: config.googleClientId,
+        scope: "openid email profile",
+        callback: tokenResponse => {
+          if (!tokenResponse?.access_token) {
+            setSocialButtonBusy(googleButton, false);
+            showAuthMessage("Google không trả về token đăng nhập.", "error");
+            return;
+          }
+          finishSocialLogin("google", tokenResponse.access_token, googleButton);
+        },
+        error_callback: error => {
+          setSocialButtonBusy(googleButton, false);
+          const message = error?.type === "popup_closed"
+            ? "Bạn đã đóng cửa sổ đăng nhập Google."
+            : "Không thể mở popup Google Sign-In. Hãy kiểm tra thiết lập chặn popup của trình duyệt.";
+          showAuthMessage(message, "error");
+        }
+      });
+    })
+    .catch(error => {
+      googleInitError = error;
+    })
+    .finally(() => setSocialButtonBusy(googleButton, false));
+
+  googleButton.addEventListener("click", () => {
+    if (googleButton.disabled) return;
+    clearAuthMessage();
+    if (!googleTokenClient) {
+      showAuthMessage(
+        googleInitError?.message || "Google Sign-In đang được khởi tạo. Vui lòng thử lại sau giây lát.",
+        "error"
+      );
+      return;
+    }
+    setSocialButtonBusy(googleButton, true);
+    googleTokenClient.requestAccessToken({ prompt: "select_account" });
+  });
+
+  facebookButton.addEventListener("click", async () => {
+    if (facebookButton.disabled) return;
+    clearAuthMessage();
+    setSocialButtonBusy(facebookButton, true);
+
+    try {
+      const config = await getConfig();
+      if (!config.facebookAppId) {
+        throw new Error("Backend chưa cấu hình Facebook App ID.");
+      }
+      await loadExternalScript("facebook-jssdk", "https://connect.facebook.net/vi_VN/sdk.js");
+
+      if (!facebookInitialized) {
+        window.FB.init({
+          appId: config.facebookAppId,
+          cookie: true,
+          xfbml: false,
+          version: "v27.0"
+        });
+        facebookInitialized = true;
+      }
+
+      // FB.login được gọi trong chính thao tác click để trình duyệt không chặn popup.
+      window.FB.login(response => {
+        const token = response?.authResponse?.accessToken;
+        if (!token) {
+          setSocialButtonBusy(facebookButton, false);
+          showAuthMessage("Bạn đã hủy hoặc chưa cấp quyền đăng nhập Facebook.", "error");
+          return;
+        }
+        finishSocialLogin("facebook", token, facebookButton);
+      }, { scope: "public_profile,email", return_scopes: true });
+    } catch (error) {
+      setSocialButtonBusy(facebookButton, false);
+      showAuthMessage(error.message || "Không thể khởi tạo Facebook Login.", "error");
+    }
+  });
+}
+
 /* =====================================================
    4. PASSWORD VISIBILITY
 
@@ -517,28 +703,7 @@ async function handleLogin(phoneNumber, password) {
     password
   });
 
-  const data = result?.data ?? result;
-  const role = typeof data?.account?.role === "string"
-    ? data.account.role.trim().toUpperCase()
-    : "";
-
-  if (role !== "ADMIN" && role !== "USER") {
-    throw new Error("Phản hồi đăng nhập không chứa vai trò tài khoản hợp lệ.");
-  }
-
-  const accessTokenKey = role === "ADMIN" ? "adminAccessToken" : "userAccessToken";
-  const refreshTokenKey = role === "ADMIN" ? "adminRefreshToken" : "userRefreshToken";
-
-  if (data?.accessToken) localStorage.setItem(accessTokenKey, data.accessToken);
-  if (data?.refreshToken) localStorage.setItem(refreshTokenKey, data.refreshToken);
-
-  // Xóa key phiên dùng chung cũ; không đụng đến phiên của vai trò còn lại.
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("refreshToken");
-
-  window.location.href = role === "ADMIN"
-    ? "admin/dashboard.html"
-    : "Home.html";
+  completeAuthentication(result);
   return result;
 }
 
@@ -668,6 +833,8 @@ document.addEventListener("DOMContentLoaded", function () {
   const form = getForm();
 
   const submitButton = document.getElementById("submit-btn");
+
+  initializeSocialLogin();
 
   if (!form || !submitButton) {
     console.error("Không tìm thấy form hoặc nút gửi.");

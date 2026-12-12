@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đánh giá nhà hàng | FCA Culinary</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="stylesheet" href="admin-shell.css">
+    <link rel="stylesheet" href="admin-reviews.css">
+    <script src="admin-shell.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js" defer></script>
+    <script src="../order-realtime.js" defer></script>
+    <script src="admin-restaurant-reviews.js" defer></script>
+</head>
+<body>
+<div class="admin-layout">
+    <!-- Sidebar and header are rendered by the existing Admin shell. -->
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="main-wrapper">
+        <header class="topbar"></header>
+        <main class="dashboard-content admin-reviews-content">
+            <section class="page-intro panel">
+                <div class="intro-text">
+                    <div class="intro-meta">QUẢN LÝ ĐÁNH GIÁ</div>
+                    <h1>Đánh giá nhà hàng</h1>
+                    <p>Danh sách đánh giá của khách hàng về nhà hàng.</p>
+                </div>
+            </section>
+            <section class="section-panel panel reviews-list" aria-labelledby="reviews-list-title">
+                <div class="section-header">
+                    <div>
+                        <h2 id="reviews-list-title">Danh sách đánh giá nhà hàng</h2>
+                        <p id="reviews-count" aria-live="polite">Đang tải đánh giá...</p>
+                    </div>
+                </div>
+                <div class="reviews-table-wrapper" role="region" aria-labelledby="reviews-list-title" tabindex="0">
+                    <table class="reviews-table" aria-labelledby="reviews-list-title">
+                        <thead>
+                            <tr>
+                                <th scope="col">Nhà hàng</th>
+                                <th scope="col">Khách hàng</th>
+                                <th scope="col">Mã đơn hàng</th>
+                                <th scope="col">Số sao</th>
+                                <th scope="col">Nội dung nhận xét</th>
+                                <th scope="col">Ngày đánh giá</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reviews-body">
+                            <tr>
+                                <td colspan="6" class="reviews-empty"><p role="status">Đang tải đánh giá...</p></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="reviews-pagination">
+                    <button class="button" id="reviews-retry" type="button" hidden>Thử lại</button>
+                    <span id="reviews-page" aria-live="polite"></span>
+                    <button class="button" id="reviews-previous" type="button" disabled>Trang trước</button>
+                    <button class="button" id="reviews-next" type="button" disabled>Trang sau</button>
+                </div>
+            </section>
+            <footer class="dashboard-footer">
+                FCA Culinary Admin Portal
+            </footer>
+        </main>
+    </div>
+</div>
+</body>
+</html>
+

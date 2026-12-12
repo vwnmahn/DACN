@@ -1,0 +1,24 @@
+.admin-shell-sidebar .admin-review-menu > summary {
+    cursor: pointer;
+    list-style: none;
+}
+.admin-shell-sidebar .admin-review-menu > summary::-webkit-details-marker { display: none; }
+.admin-shell-sidebar .admin-review-menu [data-review-chevron] { margin-left: auto; }
+.admin-shell-sidebar .admin-review-menu .admin-review-submenu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 0 6px 12px;
+}
+.admin-shell-sidebar .admin-review-menu .admin-review-submenu .nav-link {
+    align-items: flex-start;
+    padding: 13px 12px;
+    line-height: 1.6;
+}
+.admin-shell-sidebar .admin-review-menu .material-symbols-outlined { flex: 0 0 20px; }
+.admin-shell-sidebar .admin-review-menu .admin-review-submenu .material-symbols-outlined { margin-top: 1px; }
+.admin-shell-sidebar .admin-review-menu .nav-link > span:not(.material-symbols-outlined) { min-width: 0; }
+.admin-shell-sidebar .admin-review-menu .nav-link:focus-visible {
+    outline: 2px solid var(--admin-shell-primary);
+    outline-offset: 2px;
+}

@@ -143,6 +143,7 @@ tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"outline-varian
 <input class="hidden" id="avatar-input" type="file" accept="image/jpeg,image/png"/>
 </div>
 <h2 class="font-title-lg text-title-lg text-on-surface font-bold" id="user-display-name">—</h2>
+<p class="font-label-md text-label-md text-outline mt-1" id="user-customer-id">ID khách hàng: Đang tải...</p>
 <p class="font-body-sm text-body-sm text-outline mt-0.5" id="user-display-email">—</p>
 <div class="mt-3 flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container text-on-surface-variant font-label-caps text-label-caps font-bold" id="user-tier-badge">
 <span class="material-symbols-outlined text-[14px]">stars</span>
@@ -400,7 +401,14 @@ tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"outline-varian
 <div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-xl mb-space-lg">
 <h3 class="font-title-lg text-title-lg font-bold text-on-surface">Theo dõi đơn đang xử lý</h3>
 <p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md">Tiến trình lấy trực tiếp từ trạng thái đơn hàng trên hệ thống</p>
+<form class="personal-list-filter" id="active-order-filter">
+<label>Từ ngày<input type="date" id="active-order-from"></label>
+<label>Đến ngày<input type="date" id="active-order-to"></label>
+<div class="personal-list-filter-actions"><button type="submit">Tìm kiếm</button><button type="button" id="active-order-reset">Đặt lại</button></div>
+</form>
+<p class="personal-list-filter-error" id="active-order-filter-error" role="alert" hidden></p>
 <div class="flex flex-col gap-space-md" id="active-order-container"></div>
+<nav class="personal-list-pagination" id="active-order-pagination" aria-label="Phân trang đơn đang xử lý" hidden><button type="button" id="active-order-previous">Trang trước</button><span id="active-order-page-label"></span><button type="button" id="active-order-next">Trang sau</button></nav>
 </div>
 <div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-xl">
 <div class="flex items-center justify-between mb-space-md">
@@ -410,9 +418,16 @@ tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"outline-varian
 </div>
 <button class="font-label-md text-label-md text-primary font-semibold hover:underline" id="reload-order-history" type="button">Tải lại</button>
 </div>
+<form class="personal-list-filter" id="recent-order-filter">
+<label>Từ ngày<input type="date" id="recent-order-from"></label>
+<label>Đến ngày<input type="date" id="recent-order-to"></label>
+<div class="personal-list-filter-actions"><button type="submit">Tìm kiếm</button><button type="button" id="recent-order-reset">Đặt lại</button></div>
+</form>
+<p class="personal-list-filter-error" id="recent-order-filter-error" role="alert" hidden></p>
 <div id="recent-order-container">
 <!-- EMPTY: render từ DB -->
 </div>
+<nav class="personal-list-pagination" id="recent-order-pagination" aria-label="Phân trang lịch sử đơn hàng" hidden><button type="button" id="recent-order-previous">Trang trước</button><span id="recent-order-page-label"></span><button type="button" id="recent-order-next">Trang sau</button></nav>
 </div>
 </div>
 
@@ -424,8 +439,15 @@ tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"outline-varian
 </div>
 <button class="px-4 py-2 rounded-lg border border-primary text-primary font-label-md text-label-md font-bold hover:bg-primary/5" id="reload-reservations" type="button">Tải lại</button>
 </div>
+<form class="personal-list-filter" id="reservation-history-filter">
+<label>Từ ngày<input type="date" id="reservation-history-from"></label>
+<label>Đến ngày<input type="date" id="reservation-history-to"></label>
+<div class="personal-list-filter-actions"><button type="submit">Tìm kiếm</button><button type="button" id="reservation-history-reset">Đặt lại</button></div>
+</form>
+<p class="personal-list-filter-error" id="reservation-history-filter-error" role="alert" hidden></p>
 <p class="font-body-md text-body-md text-on-surface-variant" id="reservation-history-status" role="status">Chọn mục Lịch sử đặt bàn để tải dữ liệu.</p>
 <div class="flex flex-col gap-space-md" id="reservation-history-list"></div>
+<nav class="personal-list-pagination" id="reservation-history-pagination" aria-label="Phân trang lịch sử đặt bàn" hidden><button type="button" id="reservation-history-previous">Trang trước</button><span id="reservation-history-page-label"></span><button type="button" id="reservation-history-next">Trang sau</button></nav>
 </div>
 
 </section>
