@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 import java.util.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long> {
     Optional<VoucherUsage> findByOrderId(Long orderId);
@@ -21,4 +23,5 @@ public interface VoucherUsageRepository extends JpaRepository<VoucherUsage, Long
             Long voucherId, Long accountId, Collection<VoucherUsageStatus> statuses);
 
     boolean existsByVoucherId(Long voucherId);
+    Page<VoucherUsage> findByAccountId(Long accountId, Pageable pageable);
 }

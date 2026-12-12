@@ -158,6 +158,11 @@ public enum ErrorCode {
     ORDER_SHIPPER_INACTIVE(7019, "Nhân viên giao hàng không còn hoạt động", HttpStatus.CONFLICT),
     ORDER_SHIPPER_ASSIGNMENT_NOT_ALLOWED(7020, "Không thể thay đổi nhân viên giao hàng ở trạng thái hiện tại", HttpStatus.CONFLICT),
     ORDER_SHIPPER_BUSY(7021, "Nhân viên giao hàng đang phụ trách một đơn hàng chưa hoàn tất", HttpStatus.CONFLICT),
+    ORDER_REVIEW_NOT_ALLOWED(7022, "Chỉ có thể đánh giá đơn hàng đã hoàn thành", HttpStatus.CONFLICT),
+    ORDER_ALREADY_REVIEWED(7023, "Đơn hàng đã được đánh giá", HttpStatus.CONFLICT),
+    SHIPPER_REVIEW_NOT_ALLOWED(7024, "Chỉ có thể đánh giá shipper sau khi đơn hàng hoàn thành", HttpStatus.CONFLICT),
+    SHIPPER_REVIEW_SHIPPER_MISSING(7025, "Đơn hàng không có shipper được phân công", HttpStatus.CONFLICT),
+    SHIPPER_ALREADY_REVIEWED(7026, "Shipper của đơn hàng đã được đánh giá", HttpStatus.CONFLICT),
 
     // ================= VOUCHER =================
     VOUCHER_NOT_FOUND(8001, "Voucher không tồn tại", HttpStatus.NOT_FOUND),

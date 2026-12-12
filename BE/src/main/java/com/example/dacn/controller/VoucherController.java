@@ -62,16 +62,27 @@ public class VoucherController {
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) Long restaurantId,
             @RequestParam(required = false) CategoryVoucher category,
+            @RequestParam(required = false) String code,
             @PageableDefault(size = 20) Pageable pageable) {
 
         Page<VoucherResponse> page =
-                service.getAll(active, restaurantId, category, pageable);
+                service.getAll(active, restaurantId, category, code, pageable);
 
         return ApiResponse.<PageResponse<VoucherResponse>>builder()
                 .code(1000)
                 .message("Lấy danh sách voucher thành công")
                 .data(PageResponse.from(page))
                 .build();
+    }
+
+    @GetMapping("/admin/usages")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<PageResponse<AdminVoucherUsageResponse>> usages(
+            @RequestParam Long accountId,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ApiResponse.<PageResponse<AdminVoucherUsageResponse>>builder()
+                .code(1000).message("Lấy lịch sử sử dụng voucher thành công")
+                .data(PageResponse.from(service.getUsageHistory(accountId, pageable))).build();
     }
 
     @GetMapping("/{id}")

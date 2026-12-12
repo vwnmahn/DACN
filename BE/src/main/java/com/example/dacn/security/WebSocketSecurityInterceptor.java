@@ -92,6 +92,12 @@ public class WebSocketSecurityInterceptor implements ChannelInterceptor {
         if (destination.startsWith("/user/queue/")) {
             return;
         }
+        if (destination.equals("/topic/users/vouchers")) {
+            if (account.getRole() != Role.USER) {
+                throw new AccessDeniedException("User subscription required");
+            }
+            return;
+        }
         String ownAccountPrefix = "/topic/accounts/" + account.getId() + "/";
         if (destination.startsWith(ownAccountPrefix) || admin && destination.startsWith("/topic/accounts/")) {
             return;

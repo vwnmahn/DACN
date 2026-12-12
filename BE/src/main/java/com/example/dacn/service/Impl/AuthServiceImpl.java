@@ -20,10 +20,6 @@ import com.example.dacn.service.AvatarStorageService;
 import com.example.dacn.service.AuthService;
 import com.example.dacn.service.RTService;
 import com.example.dacn.service.VoucherService;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
-import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
-import com.google.api.client.http.javanet.NetHttpTransport;
-import com.google.api.client.json.gson.GsonFactory;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,8 +37,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.util.Collections;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -160,13 +154,14 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthResponse loginGoogle(SocialLogin request) {
 
-        GoogleIdToken.Payload payload =
-                verifyGoogleToken(request.getToken());
-
-        String googleId = payload.getSubject();
-        String email = payload.getEmail();
+        GoogleProfile profile = verifyGoogleAccessToken(request.getToken());
+        String googleId = profile.id();
+        String email = profile.email();
 
         if (googleId == null || googleId.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
+        }
+        if (!profile.emailVerified()) {
             throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
         }
 
@@ -180,34 +175,41 @@ public class AuthServiceImpl implements AuthService {
         return createAuthResponse(account);
     }
 
-    private GoogleIdToken.Payload verifyGoogleToken(String token) {
-
+    private GoogleProfile verifyGoogleAccessToken(String accessToken) {
         try {
-            GoogleIdTokenVerifier verifier =
-                    new GoogleIdTokenVerifier.Builder(
-                            new NetHttpTransport(),
-                            GsonFactory.getDefaultInstance()
-                    )
-                            .setAudience(
-                                    Collections.singletonList(googleClientId)
-                            )
-                            .build();
-
-            GoogleIdToken idToken = verifier.verify(token);
-
-            if (idToken == null) {
+            String url = "https://oauth2.googleapis.com/tokeninfo?access_token=" + encode(accessToken);
+            HttpResponse<String> response = httpClient.send(
+                    HttpRequest.newBuilder().uri(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
                 throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
             }
 
-            return idToken.getPayload();
+            JsonNode tokenInfo = objectMapper.readTree(response.body());
+            String audience = firstText(tokenInfo, "audience", "aud");
+            String googleId = firstText(tokenInfo, "user_id", "sub");
+            String email = tokenInfo.path("email").asString();
+            boolean emailVerified = tokenInfo.path("verified_email").asBoolean(
+                    tokenInfo.path("email_verified").asBoolean(false));
 
-        } catch (IOException | GeneralSecurityException e) {
+            if (!googleClientId.equals(audience)) {
+                throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
+            }
+            return new GoogleProfile(googleId, email, emailVerified);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
             throw new AppException(ErrorCode.SOCIAL_LOGIN_FAILED);
-
-        } catch (IllegalArgumentException e) {
-            throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
+        } catch (IOException | JacksonException exception) {
+            throw new AppException(ErrorCode.SOCIAL_LOGIN_FAILED);
         }
     }
+
+    private String firstText(JsonNode node, String firstField, String secondField) {
+        String value = node.path(firstField).asString();
+        return value == null || value.isBlank() ? node.path(secondField).asString() : value;
+    }
+
+    private record GoogleProfile(String id, String email, boolean emailVerified) {}
 
     private Account createGoogleAccount(
             String googleId,
@@ -244,14 +246,40 @@ public class AuthServiceImpl implements AuthService {
             throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
         }
 
+        JsonNode profile = fetchFacebookProfile(request.getToken(), facebookId);
+        String email = profile.path("email").asText(null);
+
         Account account = accountRepo.findByFacebookId(facebookId)
                 .orElseGet(() ->
-                        createFacebookAccount(facebookId)
+                        createFacebookAccount(facebookId, email)
                 );
 
         validateAccount(account);
 
         return createAuthResponse(account);
+    }
+
+    private JsonNode fetchFacebookProfile(String accessToken, String expectedUserId) {
+        try {
+            String url = "https://graph.facebook.com/me?fields=id,email"
+                    + "&access_token=" + encode(accessToken);
+            HttpResponse<String> response = httpClient.send(
+                    HttpRequest.newBuilder().uri(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
+            }
+            JsonNode profile = objectMapper.readTree(response.body());
+            if (!expectedUserId.equals(profile.path("id").asText())) {
+                throw new AppException(ErrorCode.INVALID_SOCIAL_TOKEN);
+            }
+            return profile;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new AppException(ErrorCode.SOCIAL_LOGIN_FAILED);
+        } catch (IOException | JacksonException exception) {
+            throw new AppException(ErrorCode.SOCIAL_LOGIN_FAILED);
+        }
     }
 
     private JsonNode verifyFacebookToken(String accessToken) {
@@ -306,11 +334,16 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    private Account createFacebookAccount(String facebookId) {
+    private Account createFacebookAccount(String facebookId, String email) {
+
+        if (email != null && !email.isBlank() && accountRepo.existsByEmail(email)) {
+            throw new AppException(ErrorCode.SOCIAL_ACCOUNT_CONFLICT);
+        }
 
         Account account = new Account();
 
         account.setFacebookId(facebookId);
+        account.setEmail(email == null || email.isBlank() ? null : email);
         account.setUsername("facebook_" + facebookId);
         account.setRole(Role.USER);
         account.setLocked(false);

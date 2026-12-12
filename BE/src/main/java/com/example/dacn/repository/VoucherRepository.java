@@ -33,10 +33,12 @@ public interface VoucherRepository
             WHERE (:active IS NULL OR v.active = :active)
               AND (:restaurantId IS NULL OR v.restaurantId = :restaurantId)
               AND (:category IS NULL OR v.categoryVoucher = :category)
+              AND (:code IS NULL OR UPPER(v.code) LIKE UPPER(CONCAT('%', :code, '%')))
             """)
     Page<Voucher> findFiltered(@Param("active") Boolean active,
                                @Param("restaurantId") Long restaurantId,
                                @Param("category") CategoryVoucher category,
+                               @Param("code") String code,
                                Pageable pageable);
 
     @Query("""

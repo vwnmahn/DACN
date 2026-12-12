@@ -5,6 +5,7 @@ import com.example.dacn.dto.request.AuthRequest.Login;
 import com.example.dacn.dto.request.AuthRequest.Refresh;
 import com.example.dacn.dto.request.RegisterRequest;
 import com.example.dacn.dto.request.AuthRequest.ChangePassword;
+import com.example.dacn.dto.request.AuthRequest.SocialLogin;
 import com.example.dacn.dto.response.AccountResponse;
 import com.example.dacn.dto.response.ApiResponse;
 import com.example.dacn.dto.response.AuthResponse;
@@ -16,6 +17,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.beans.factory.annotation.Value;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -23,6 +26,12 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+
+    @Value("${social.google.client-id:}")
+    private String googleClientId;
+
+    @Value("${social.facebook.app-id:}")
+    private String facebookAppId;
 
 
     @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -61,6 +70,30 @@ public class AuthController {
                         .data(response)
                         .build()
         );
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<ApiResponse<AuthResponse>> loginGoogle(
+            @Valid @RequestBody SocialLogin request) {
+        return ResponseEntity.ok(ApiResponse.<AuthResponse>builder()
+                .code(1000).message("Đăng nhập Google thành công")
+                .data(authService.loginGoogle(request)).build());
+    }
+
+    @PostMapping("/facebook")
+    public ResponseEntity<ApiResponse<AuthResponse>> loginFacebook(
+            @Valid @RequestBody SocialLogin request) {
+        return ResponseEntity.ok(ApiResponse.<AuthResponse>builder()
+                .code(1000).message("Đăng nhập Facebook thành công")
+                .data(authService.loginFacebook(request)).build());
+    }
+
+    @GetMapping("/social-config")
+    public ApiResponse<Map<String, String>> socialConfig() {
+        return ApiResponse.<Map<String, String>>builder()
+                .code(1000).message("Lấy cấu hình đăng nhập mạng xã hội thành công")
+                .data(Map.of("googleClientId", googleClientId, "facebookAppId", facebookAppId))
+                .build();
     }
 
     @PutMapping("/update")

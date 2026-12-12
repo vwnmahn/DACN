@@ -4,6 +4,7 @@ import com.example.dacn.dto.request.*;
 import com.example.dacn.dto.response.*;
 import com.example.dacn.entity.*;
 import com.example.dacn.exception.*;
+import com.example.dacn.event.VoucherChangedEvent;
 import com.example.dacn.repository.*;
 import com.example.dacn.service.*;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.*;
 import java.time.*;
@@ -33,6 +35,8 @@ public class VoucherServiceImpl implements VoucherService {
     private final Clock clock;
     @Autowired
     private OrderRepository orderRepository;
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
     private static final int MAX_PAGE_SIZE = 100;
     private static final Set<String> AVAILABLE_SORT_FIELDS = Set.of(
             "id", "code", "discountValue", "minOrderAmount", "startDate", "endDate", "createdAt");
@@ -65,7 +69,9 @@ public class VoucherServiceImpl implements VoucherService {
         if (voucherRepository.existsByCodeIgnoreCase(code)) throw error(ErrorCode.VOUCHER_CODE_EXISTS);
         validateRestaurant(r.getRestaurantId());
         Voucher v = Voucher.builder().code(code).usedCount(0).build(); copy(r, v);
-        return response(voucherRepository.save(v));
+        Voucher saved = voucherRepository.save(v);
+        publish(VoucherChangedEvent.Type.CREATED, saved.getId(), null, null);
+        return response(saved);
     }
 
     @Override @Transactional
@@ -76,13 +82,17 @@ public class VoucherServiceImpl implements VoucherService {
         if (voucherRepository.existsByCodeIgnoreCaseAndIdNot(code, id)) throw error(ErrorCode.VOUCHER_CODE_EXISTS);
         validateRestaurant(r.getRestaurantId());
         if (usageRepository.existsByVoucherId(id) && materialChanged(v, r, code)) throw error(ErrorCode.VOUCHER_HISTORY_IMMUTABLE);
-        copy(r, v); return response(voucherRepository.save(v));
+        copy(r, v); Voucher saved = voucherRepository.save(v);
+        publish(VoucherChangedEvent.Type.UPDATED, saved.getId(), null, null);
+        return response(saved);
     }
 
     @Override @Transactional
     public VoucherResponse updateStatus(Long id, boolean active) {
         Voucher v = voucherRepository.findByIdForUpdate(id).orElseThrow(() -> error(ErrorCode.VOUCHER_NOT_FOUND));
-        v.setActive(active); return response(voucherRepository.save(v));
+        v.setActive(active); Voucher saved = voucherRepository.save(v);
+        publish(VoucherChangedEvent.Type.STATUS_CHANGED, saved.getId(), null, null);
+        return response(saved);
     }
 
     @Override @Transactional(readOnly = true)
@@ -101,7 +111,26 @@ public class VoucherServiceImpl implements VoucherService {
     @Override @Transactional(readOnly = true)
     public Page<VoucherResponse> getAll(Boolean active, Long restaurantId, CategoryVoucher category, Pageable p) {
         if (category == null) return getAll(active, restaurantId, p);
-        return voucherRepository.findFiltered(active, restaurantId, category, p).map(this::response);
+        return voucherRepository.findFiltered(active, restaurantId, category, null, p).map(this::response);
+    }
+
+    @Override @Transactional(readOnly = true)
+    public Page<VoucherResponse> getAll(Boolean active, Long restaurantId, CategoryVoucher category,
+                                        String code, Pageable p) {
+        String normalizedCode = code == null || code.isBlank() ? null : code.trim();
+        return voucherRepository.findFiltered(active, restaurantId, category, normalizedCode, p).map(this::response);
+    }
+
+    @Override @Transactional(readOnly = true)
+    public Page<AdminVoucherUsageResponse> getUsageHistory(Long accountId, Pageable pageable) {
+        if (!accountRepository.existsById(accountId)) throw error(ErrorCode.USER_NOT_EXISTED);
+        return usageRepository.findByAccountId(accountId, pageable).map(usage -> {
+            String voucherCode = voucherRepository.findById(usage.getVoucherId())
+                    .map(Voucher::getCode).orElse(null);
+            return new AdminVoucherUsageResponse(usage.getId(), usage.getVoucherId(), voucherCode,
+                    usage.getAccountId(), usage.getOrderId(), usage.getStatus(), usage.getReservedAt(),
+                    usage.getAppliedAt(), usage.getReleasedAt());
+        });
     }
 
     @Override @Transactional(readOnly = true)
@@ -268,6 +297,7 @@ public class VoucherServiceImpl implements VoucherService {
         Voucher v = voucherRepository.findByIdForUpdate(u.getVoucherId()).orElseThrow(() -> error(ErrorCode.VOUCHER_NOT_FOUND));
         u.setStatus(VoucherUsageStatus.APPLIED); u.setAppliedAt(LocalDateTime.now(clock));
         v.setUsedCount(v.getUsedCount() + 1); voucherRepository.save(v); usageRepository.save(u);
+        publish(VoucherChangedEvent.Type.APPLIED, v.getId(), u.getAccountId(), u.getOrderId());
     }
 
     @Override @Transactional
@@ -281,6 +311,7 @@ public class VoucherServiceImpl implements VoucherService {
             voucherRepository.save(v);
         }
         u.setStatus(VoucherUsageStatus.RELEASED); u.setReleasedAt(LocalDateTime.now(clock)); usageRepository.save(u);
+        publish(VoucherChangedEvent.Type.RELEASED, u.getVoucherId(), u.getAccountId(), u.getOrderId());
     }
 
     private CartQuote cartQuote(VoucherValidateRequest r) {
@@ -414,6 +445,10 @@ public class VoucherServiceImpl implements VoucherService {
                 .usageLimit(v.getUsageLimit()).usedCount(v.getUsedCount()).perUserLimit(v.getPerUserLimit()).active(v.getActive())
                 .customerStatus(customerStatus(v))
                 .restaurantId(v.getRestaurantId()).startDate(v.getStartDate()).endDate(v.getEndDate()).createdAt(v.getCreatedAt()).updatedAt(v.getUpdatedAt()).build();
+    }
+    private void publish(VoucherChangedEvent.Type type, Long voucherId, Long accountId, Long orderId) {
+        eventPublisher.publishEvent(new VoucherChangedEvent(type, voucherId, accountId, orderId,
+                LocalDateTime.now(clock)));
     }
     private String customerStatus(Voucher v) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

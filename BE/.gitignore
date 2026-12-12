@@ -48,6 +48,8 @@ backups/
 !src/main/resources/db/migration/manual/V20261104_1__order_cancellation_detail_and_item_note.sql
 !src/main/resources/db/migration/manual/V20261104_1__order_cancellation_detail_and_item_note_rollback.sql
 !src/main/resources/db/migration/manual/V20261107_1__chatbot_conversation_history.sql
+!src/main/resources/db/migration/manual/V20261212_1__order_reviews.sql
+!src/main/resources/db/migration/manual/V20261212_2__shipper_reviews.sql
 *.sql.gz
 
 # Logs

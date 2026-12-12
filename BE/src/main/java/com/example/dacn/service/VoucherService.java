@@ -15,6 +15,8 @@ public interface VoucherService {
     VoucherResponse getById(Long id);
     Page<VoucherResponse> getAll(Boolean active, Long restaurantId, Pageable pageable);
     Page<VoucherResponse> getAll(Boolean active, Long restaurantId, CategoryVoucher category, Pageable pageable);
+    Page<VoucherResponse> getAll(Boolean active, Long restaurantId, CategoryVoucher category, String code, Pageable pageable);
+    Page<AdminVoucherUsageResponse> getUsageHistory(Long accountId, Pageable pageable);
     Page<VoucherResponse> getAvailable(Long restaurantId, Pageable pageable);
     Page<VoucherResponse> getAvailable(Long restaurantId, CategoryVoucher category, Pageable pageable);
     Page<VoucherResponse> getRedeemable(Pageable pageable);
